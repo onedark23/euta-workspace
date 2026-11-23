@@ -70,7 +70,7 @@ ref:
 | 프로젝트 설정 | 기본 정보 · 환경(주소·변수·허용 도메인·secrets: vault 또는 외부 파일) · 기본 브라우저 · 삭제 · "클라우드로 올리기"(로컬). 클라우드: + 테스트 규칙 · 허용 도메인 · 테스트 계정 "클라우드/이 PC" 이중 표시 · 구성원 · 작업 사본 지우기 |
 | 앱 설정(전역) | AI 기본 모델 · vault 상태 · 클라우드(서버 주소 · 장치 로그인 · 로그아웃) · 데이터 위치 |
 
-- 메인 프로세스: `ProjectService`(프로젝트·환경·스위트 저장소, vault, 작업 로그, 스크립트 라이브러리·감시, 환경별 실행 조립, 스위트, 프로젝트별 채팅 엔진, 시연 녹화기 1개·녹화 저장소, AI 도구 `get_recording`, TC 문서 `TcDocs`(저장소 `tc-docs/<docId>/tc-doc.json` — 로컬에만, 가져오기 세션 메모리 보관, 변환 채팅 · 대기열 · 자동 진행 루프(메시지 하나 = 항목 하나, 문서당 하나 잠금, 진행 상태 메모리 — ADR-046), 세트 계획, 내보내기)·AI 도구 `get_tc_doc`·`get_tc`·`set_tc_conversion`·`get_tc_import`·`save_tc_extraction`(단계 16 구현, ADR-039), **스크립트 쓰기 한 경로 `writeScript`**(편집기·AI `save_script`·녹화 저장·되돌리기·생성/가져오기 → 충돌 검사·쓰기 전 동기화·원자적 교체·버전 기록·작업 로그, 감시자의 바깥 변경은 `external` 버전), 스크립트 이력 `ScriptHistory`), LiveStore(이벤트 → 화면 상태, run 에 projectId), 로컬 서버(`127.0.0.1`, 토큰 인증: `POST /events` · `POST /hooks/claude`), pty.
+- 메인 프로세스: `ProjectService`(프로젝트·환경·스위트 저장소, vault, 작업 로그, 스크립트 라이브러리·감시, 환경별 실행 조립, 스위트, 프로젝트별 채팅 엔진, 시연 녹화기 1개·녹화 저장소, AI 도구 `get_recording`, TC 문서 `TcDocs`(저장소 `tc-docs/<docId>/tc-doc.json` — 로컬에만, 가져오기 세션 메모리 보관, 변환 채팅 · 대기열 · 자동 진행 루프(메시지 하나 = 항목 하나, 메시지 10개마다 새 채팅, 문서당 하나 잠금, 진행 상태 메모리 — ADR-046 · ADR-050), 새 판 비교 · 반영(비교 세션 메모리 보관, 변환 기록은 TC ID 로 이어받음, 빠진 TC 표시 — ADR-049), 세트 계획, 내보내기)·AI 도구 `get_tc_doc`·`get_tc`·`set_tc_conversion`·`get_tc_import`·`save_tc_extraction`(단계 16 구현, ADR-039), **스크립트 쓰기 한 경로 `writeScript`**(편집기·AI `save_script`·녹화 저장·되돌리기·생성/가져오기 → 충돌 검사·쓰기 전 동기화·원자적 교체·버전 기록·작업 로그, 감시자의 바깥 변경은 `external` 버전), 스크립트 이력 `ScriptHistory`), LiveStore(이벤트 → 화면 상태, run 에 projectId), 로컬 서버(`127.0.0.1`, 토큰 인증: `POST /events` · `POST /hooks/claude`), pty.
 - 메인 프로세스(클라우드): `CloudService`(연결 상태·재연결·장치 로그인, 토큰 safeStorage 암호문, 클라우드 프로젝트 작업 사본, 연 프로젝트의 SSE 변경 수신, 서버 이력, 클라우드 쪽 설정, 올리기) + 프로젝트별 `ProjectSync`(보내기 대기열·충돌·피드 반영·전체 다시 받기). `ProjectService.writeScript` 는 클라우드 프로젝트면 작업 사본에 쓰고 대기열로 보낸다(`CloudBridge`). 토큰·클라우드 테스트 계정 값은 렌더러로 가지 않는다.
 - 렌더러: React. preload 의 좁은 IPC 만 사용(contextIsolation, sandbox, CSP). 프로젝트별 호출은 projectId 를 명시한다. secret 값은 쓰기 전용(이름만 돌아옴).
 - 실행 조립: `env` = 사용자 환경 + `BASE_URL`(환경 주소) + 환경 변수, `secrets` = 환경의 vault 값(또는 외부 파일), `runsDir` = 프로젝트 `runs/`, `baselineDir` = `baselines/<envId>/`, 브라우저 = 프로젝트 기본값, secrets 규칙 = `restrictSecrets` + 환경 허용 도메인(아래 보안). run.json `meta` 에 프로젝트·환경(·스위트/AI) 기록. DSL 은 그대로(`${env.BASE_URL}`).
@@ -200,6 +200,10 @@ index.sqlite        runs · steps · metrics 색인 (이력 검색·추이)
 - 구현 세부 결정: `ADR_001` ~ `ADR_018` (이 폴더)
 
 ## Change Log
+
+### 2026-11-20 — TC 자동 변환 채팅 나누기 (ADR-050)
+
+### 2026-11-20 — 단계 16-5 앱 구현 반영: TC 문서 새 판 비교 · 반영(`TcDocs`) (ADR-049)
 
 ### 2026-11-10 — 플랫폼: 업데이트 원본 고르기(GitHub · 클라우드 미러, ADR-047) · 릴리스 자동화(태그 → Actions, ADR-048) · 첫 릴리스 0.1.0-alpha.1
 
