@@ -22,7 +22,7 @@ ref: PLAN_euta-cloud 결정 "실행 모델"·"예약"·"실행 운영 규칙"·"
 | 환경 | 필수(기본 환경이 있으면 기본값) |
 | 덮어쓰기 | `vars` 키·값(선택) |
 | 시간 제한 | 프로젝트 기본값(6시간) → 예약·요청에서 덮어쓰기. **상한 24시간** |
-| 녹화 | 클라우드 기본 `video`·`trace` = `on-failure`. 스크립트 `record` 에 명시한 값이 우선 |
+| 녹화 | 클라우드 기본 `video` 끔 · `trace`·`har` 끔(스크립트 값 무시) · `dom` = `on-failure` · `screenshots` = `failed-run`(통과 실행은 단계 스크린샷 없음). 스크립트 `record` 의 video · dom · screenshots 명시값이 우선 — [ADR-056](ADR_056_결과-기록-용량.md) |
 | 요청 주체 | 편집자 이상 — 웹 · 로컬 앱(실행 위임) · MCP(쓰기 권한 토큰) · 예약 |
 | 스크립트 버전 | 요청 시점의 현재 버전으로 **고정**(버전 id·내용 해시를 실행에 기록). 이후 저장은 이 실행에 영향 없음 |
 
@@ -160,6 +160,8 @@ ref: PLAN_euta-cloud 결정 "실행 모델"·"예약"·"실행 운영 규칙"·"
 
 ## Change Log
 
+### 2026-12-17 — 결과 기록 용량: 클라우드 녹화 기본값 변경 · 로컬 실행 올리기 항목 고르기 · 스크린샷 없음 표시 (ADR-056)
+
 ### 2026-11-05 — 예약 대상 스크립트 고르기 = 검색 + 체크(하나), 목록·실행 화면은 스크립트 이름 + 경로 작게 ([ADR-044](ADR_044_웹-스크립트-이름-표시.md))
 
 ### 2026-10-26 — 실행 상세·테스트 세트 리포트에 "수동 확인 필요"(DSL `manual` 단계 표시 저장 · 배지 · 개수 · 표, [ADR-037](ADR_037_DSL-수동-단계-상태-검사.md)). `suite-report` 응답에 `manual` 목록 추가
@@ -174,6 +176,7 @@ ref: PLAN_euta-cloud 결정 "실행 모델"·"예약"·"실행 운영 규칙"·"
 ### 2026-10-21 — C4 웹 실행 화면 구현 ([ADR-029](ADR_029_클라우드-웹-화면-구현.md))
 - 실행 목록: 표의 열 그대로(실행 위치 포함) + 필터 상태 · 출처 · 환경 · 대상(스크립트 경로·id) + "더 보기"(`before` 커서). 재실행 회차는 "재실행" 표시.
 - 실행 상세 실시간: 프로젝트 변경 수신의 `run.*`(이 실행 또는 스위트 자식) → 다시 읽기(0.3초 묶음), 실행이 끝나지 않은 동안 5초 폴링을 대체 경로로. 경과 시간은 브라우저가 `startedAt` 부터 센다. 현재 단계는 `currentStep` 을 고정 버전 스크립트의 단계 문장으로.
+- 통과한 클라우드 실행 · 스크린샷 없이 올린 로컬 실행은 단계 스크린샷이 없다 — 단계 타임라인 · 세트 리포트는 그 자리에 "스크린샷 없음"(이미지를 못 불러온 경우도 같음, 깨진 이미지 표시 금지).
 - 스크린샷은 결과 파일 `run.json` 의 `steps[].screenshot`, 콘솔 오류·경고와 실패 요청은 `steps.jsonl`(엔진 이벤트 `console.message` · `network.failed`) 에서 읽는다 — 서버 단계 색인은 바꾸지 않음. 결과 파일이 만료면 "파일 만료" 안내(요약·단계·지표는 표시).
 - **같은 설정으로 다시 실행** = 같은 대상(스크립트 id / 스위트 id) · 환경 · 변수 · 시간 제한으로 새 요청 → 스크립트 버전은 "스크립트 버전" 규칙대로 **요청 시점의 현재 버전**(그 실행의 고정 버전을 다시 돌리는 것이 아님). 로컬 실행 올리기 기록에는 없음.
 - 사전 검사: 실행 폼의 환경·변수·시간 제한이 바뀔 때마다 `POST …/runs/precheck`(편집자 이상만 부름 — 보기 역할에는 실행 폼 자체가 없음). 통과해야 실행 버튼이 켜진다. `DAILY_RUN_CAP_REACHED` 는 사용/상한으로 안내. 현황 탭에 오늘 실행 수 / 하루 상한.
@@ -198,7 +201,7 @@ ref: PLAN_euta-cloud 결정 "실행 모델"·"예약"·"실행 운영 규칙"·"
 ### 2026-10-20 — C1 실행·러너 구현 반영 (구현 세부 · 빈칸 채움)
 - 실행 요청 본문: `{ scriptId | scriptPath | suiteId (하나만), environmentId?, vars?, timeLimitSec?, source? }`. 환경 기본값 = 스위트 기본 환경 → 프로젝트 기본 환경. 출처: 세션 요청은 `web`(기본)·`app`, 개인 토큰 요청은 항상 `ai_mcp`. `schedule`·`local_upload` 는 서버만 붙인다(C2·C3).
 - 시간 제한: 초 단위, **최소 60초**·최대 24시간. 프로젝트 기본값은 새 프로젝트 필드 `runTimeLimitSec`(기본 21600, `PATCH /api/projects/:id` — 프로젝트 설정 편집 권한). 스위트는 **스크립트마다** 같은 제한을 적용한다.
-- 녹화 값: 실행에 기록하는 값 = 스크립트 `record.video`·`trace`, 없으면 `on-failure`(엔진 `--cloud` 와 같은 규칙). 브라우저: 스크립트가 `browser.engine` 을 정하지 않으면 프로젝트 기본 엔진을 `--browser` 로 넘긴다. **장치(device) 기본값은 넘기지 않는다**(`euta run` 에 장치 옵션이 없음 — 남은 일).
+- 녹화 값: 실행에 기록하는 값 = 엔진 `--cloud` 규칙(ADR-056) — 스크립트 `record.video`, 없으면 `false`, `trace` 는 늘 `false`. 브라우저: 스크립트가 `browser.engine` 을 정하지 않으면 프로젝트 기본 엔진을 `--browser` 로 넘긴다. **장치(device) 기본값은 넘기지 않는다**(`euta run` 에 장치 옵션이 없음 — 남은 일).
 - 사전 검사: 한 번에 모든 문제를 모은다. `POST …/runs` 는 422, `error.code` = 첫 문제의 코드(순서 `ENVIRONMENT_REQUIRED` → `SCRIPT_INVALID` → `OS_INPUT_NOT_ALLOWED` → `SECRET_PLACEMENT` → `CREDENTIALS_MISSING` → `TARGET_NOT_PUBLIC`), `error.details` = 전체 목록(`{ code, message, script?, issues?, names? }`). `ENVIRONMENT_REQUIRED`(환경 미지정·기본 환경 없음) 추가. `POST …/runs/precheck` 는 200 `{ ok, problems, environment, credentialNames, scripts }` — 등록하지 않음. 권한은 둘 다 실행 권한(편집자 이상). 스크립트 현재 버전이 검증 오류(출처 "앱 바깥 변경")면 `SCRIPT_INVALID`. 공개 주소 검사는 저장 때 값이 아니라 **요청 시점에 다시** DNS 로 확인.
 - **개발 전용 `ALLOW_PRIVATE_TARGETS=true`**: 공개 주소 검사를 끈다(테스트·로컬에서 엔진 픽스처 사이트 `127.0.0.1`·`host.docker.internal` 대상). 기본 꺼짐, 배포 환경 금지. 서버가 켜져 있으면 시작 로그에 경고.
 - 실행 상태: 문서의 "대기 → 실행 중" 사이에 내부 상태 `leased`(러너가 임대, 엔진 시작 전)를 둔다. 취소는 `queued` 면 200(즉시 `cancelled`), `leased·running` 이면 202(`stopRequested: cancel`, 러너가 그때까지 결과를 올린 뒤 `cancelled`). 끝난 실행 취소는 409 `RUN_FINISHED`.

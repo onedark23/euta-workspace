@@ -30,12 +30,12 @@ defaults:
   timeout: 10s
   input: browser         # browser | os
   settle: network-idle   # 동작 후 화면 안정 판정: network-idle | dom-stable | none
-record:                  # 선택 — 기본 모두 켬
-  video: true           # true | false | on-failure (실패·오류 실행만 남김)
-  trace: true           # true | false | on-failure
-  har: true
+record:                  # 선택 — 기본: video · dom · console 켬, trace · har 끔 (ADR-056)
+  video: true           # true | false | on-failure (실패·오류 실행만 남김) — 폭 720 이하로 축소 녹화
+  trace: false          # true | false | on-failure — 실행 옵션 recordNetwork 가 있으면 그 값이 우선
+  har: false            # 실행 옵션 recordNetwork 가 있으면 그 값이 우선
   console: true
-  screenshots: each-step # each-step | on-failure | none
+  screenshots: each-step # each-step | on-failure | failed-run | none — 단계 스크린샷은 .webp
   dom: true             # true | false | on-failure — 단계별 DOM 스냅샷 (선택자 점검·화면 지도용, SPEC_선택자-점검)
 steps:
   - goto: /login
@@ -72,7 +72,12 @@ target: { testId: submit-btn }
 target: { css: "#email" }                  # 최후 수단
 target: "#email"                           # 문자열 = css 축약
 target: { role: row, name: 홍길동, nth: 0 } # 여러 개 중 선택
+target: { role: button, name: 확인, within: { role: dialog } }          # 범위: 이 대상 안에서
+target: { role: row, hasText: 홍길동, has: { role: button, name: 삭제 } } # 포함: 글자 · 요소를 품은 것
+target: { role: tab, name: 폰트, selected: true }                       # 상태(role 과 함께만)
 ```
+
+- 대상 조건(2026-12-01, [SPEC_스크립트-안정화](SPEC_스크립트-안정화.md) 18-2): `within`(대상) · `hasText`(글자, 부분 · 대소문자 무시) · `has`(대상) · 상태 `checked` · `selected` · `pressed` · `expanded`(참/거짓, `role` 과 함께만). 적용 순서 `within` → 기본 대상 → `hasText` → `has` → `nth`. Playwright 의 이어 찾기 · `filter({ hasText, has })` · `getByRole` 상태 옵션과 같다.
 
 ## 스텝 어휘
 
@@ -109,7 +114,8 @@ target: { role: row, name: 홍길동, nth: 0 } # 여러 개 중 선택
 | `expectDownload` | `trigger`(선택 스텝), `name`, `minSize`, `maxSize`, `type`, `contains`, `csv: {minRows}`, `zip: {entries, min, max}` | 다운로드 결과물 검증 |
 | `visual` | `name`, `target`(선택), `threshold` | 기준 이미지 대비 비교. 기준이 없으면 생성 |
 | `design` | `name`, `target`(선택), `fullPage` | Figma 디자인 대비 비교 — **실패 없음**(경고·검수용). 기준이 없어도 만들지 않음 → [SPEC_디자인-검수](SPEC_디자인-검수.md) |
-| `group` | `name`, `steps` | 묶음 (리포트 표시용) |
+| `group` | `name`, `steps`, `role`(선택: `setup` · `check`, 맨 위 그룹만) | 묶음 (리포트 표시용). `role` 은 판정의 준비 · 확인 구분 → [SPEC_스크립트-안정화](SPEC_스크립트-안정화.md) |
+| `branch` | `cases: [{ when, steps }]`, `otherwise`(`error` 기본 · `skip`) | 화면 분기 — 단계 시간 안에서 `when`(`visible` · `hidden` · `url`)을 순서대로 되풀이 확인해 먼저 맞은 경우의 `steps` 만 실행. 안 맞으면 `error` = 실패, `skip` = 건너뜀. 경우 안 단계 id `N.k.m` |
 | `ai` | `instruction` | **예약** — 전문 모드 2단계. 1단계 엔진은 "지원 안 함" 오류 |
 | `manual` | 확인할 내용(문자열) 또는 `{ instruction, reason? }` | 자동화하지 않는 단계(사람 판단·OS 바꾸기·정보 부족). 실행하지 않고 "수동 확인 필요"로 기록(상태 `skipped` + `manual` 표시), 전체 상태에 영향 없음. 리포트에 따로 모아 보여 준다(Live·웹 실행 상세는 같은 표시를 읽는다) → 아래 세부 규칙 · [SPEC_TC-문서-변환](SPEC_TC-문서-변환.md) |
 
@@ -128,6 +134,7 @@ target: { role: row, name: 홍길동, nth: 0 } # 여러 개 중 선택
 - expect: { responseTime: { max: 1s } }                # 직전 동작 → 화면 안정
 - expect: { enabled: { role: button, name: 원본으로 되돌리기 } }
 - expect: { disabled: { role: button, name: 제거 } }
+- expect: { state: { target: { role: tab, name: 폰트 }, selected: true } }   # checked | selected | pressed | expanded (1개 이상)
 - expect: { attribute: { target: { testId: canvas }, name: aria-busy, equals: "false" } }
 - expect: { style: { target: { testId: canvas }, name: cursor, equals: crosshair, hover: true } }   # 마우스를 올린 뒤 계산된 스타일
 ```
@@ -152,9 +159,11 @@ target: { role: row, name: 홍길동, nth: 0 } # 여러 개 중 선택
 | `target` | `nth: -1` = 마지막. 동작 스텝에서 여러 요소가 잡히면 오류(→ `nth` 로 지정). `visible`/`hidden` 은 "보이는 요소가 1개 이상 / 0개" |
 | `wait.for` | `network-idle` · `{ visible: target }` · `{ hidden: target }` · `{ url: 부분문자열 또는 /정규식/ }` |
 | `wait.reload` | `for` 의 `visible`·`hidden`·`url` 과 함께만 쓴다(`network-idle`·`ms` 와 함께면 검증 오류). 최소 간격 10s(미만이면 검증 오류). 두 조건은 엔진 검증에서만 잡고 JSON Schema 에는 없다. 조건을 확인하다가 **마지막 페이지 로드(`load`) 후** `reload` 간격이 지나도 안 맞으면 현재 페이지를 새로고침하고 `settle`(스텝 → `defaults` → `network-idle`)을 적용한 뒤 다시 확인, 스텝 `timeout` 까지 반복. 페이지가 스스로 다시 로드되면 그때부터 다시 센다. 새로고침 1회와 그 뒤 `settle` 은 각각 `min(남은 시간, 간격)` 까지, 새로고침이 실패하면 경고만 남기고 계속 기다린다. 새로고침 횟수 `reloads` 를 스텝 결과·`step.finished` 이벤트·리포트에 남긴다. 시간 초과는 스텝 `error`(예: `target not visible after 12000ms (reloaded 1 time)`). 예: `- wait: { for: { visible: { text: 분석 완료 } }, reload: 5m }` + `timeout: 3h` |
-| 클라우드 실행 옵션 | DSL 문법이 아니라 엔진 실행 옵션 — CLI `euta run <script> --cloud --allowed-domains a.com,b.com`(쉼표 구분·여러 번 가능), API `runScript(…, { cloud: true, allowedDomains: [...] })`(`openSession` 도 같음). `--cloud` 가 ①~④ 를 켠다. ① `input: os`(스텝·그룹·`defaults.input`·`expectDownload.trigger`, 보간 후 값 기준) → 실행 전 검증 오류 ② 녹화 기본값 `video`·`trace` = `on-failure`(스크립트 `record` 명시값 우선) ③ **secrets 사용 위치 제한** — `${secrets.*}` 는 `fill.value`·`type.text` 에만(그룹·`trigger` 안 포함). 그 밖(URL·`vars`·`expect`·`name`·target 등)은 위치마다 검증 오류 ④ **허용 도메인** — secrets 가 들어간 `fill`·`type` 스텝은 동작 직전 현재 페이지 호스트 이름(포트 무시, 대소문자 무관)이 허용 도메인과 같거나 점 경계의 하위 도메인일 때만 실행(`login.a.com` ⊂ `a.com`, `evil-a.com` ⊄ `a.com`), 아니면 스텝 `error`(`secret input blocked: page host "…" is not an allowed domain (…)`). 목록 없이 `--cloud` 면 어떤 호스트도 허용하지 않는다(fail closed — 러너가 항상 목록을 넘긴다). `--allowed-domains` 만 주면 ④ 만 켠다. **`--restrict-secrets`(API `restrictSecrets: true`)는 ③ 만 켠다** — 로컬 실행용(로컬 앱의 모든 실행이 ③ + ④ 를 켬, PLAN_euta-cloud 결정 "secrets 규칙 적용 범위" 2026-10-21). 엔진 MCP 서버는 `EUTA_RESTRICT_SECRETS=1` · `EUTA_ALLOWED_DOMAINS=a.com,b.com`(또는 `--restrict-secrets` · `--allowed-domains`)으로 같은 규칙을 `run_script`·`session_*`·`validate_script` 에 적용(기본 끔). ①③ 은 다른 검증 오류와 같이 브라우저 없이 실행 `error` + `validationIssues`(종료 코드 2). 브라우저 없이 같은 규칙을 검사하는 `cloudPrecheck` 는 아래 "사전 검사 API". 근거: [SPEC_클라우드-MCP 보안](SPEC_클라우드-MCP.md) · [ADR-024](ADR_024_엔진-클라우드-보완.md) |
+| 클라우드 실행 옵션 | DSL 문법이 아니라 엔진 실행 옵션 — CLI `euta run <script> --cloud --allowed-domains a.com,b.com`(쉼표 구분·여러 번 가능), API `runScript(…, { cloud: true, allowedDomains: [...] })`(`openSession` 도 같음). `--cloud` 가 ①~④ 를 켠다. ① `input: os`(스텝·그룹·`defaults.input`·`expectDownload.trigger`, 보간 후 값 기준) → 실행 전 검증 오류 ② 녹화 기본값 `video` = `false` · `dom` = `on-failure` · `screenshots` = `failed-run`(스크립트 `record` 명시값 우선), `trace`·`har` = 끔(`recordNetwork: false` 를 함께 켜므로 스크립트 값도 무시) — [ADR-056](ADR_056_결과-기록-용량.md) ③ **secrets 사용 위치 제한** — `${secrets.*}` 는 `fill.value`·`type.text` 에만(그룹·`trigger` 안 포함). 그 밖(URL·`vars`·`expect`·`name`·target 등)은 위치마다 검증 오류 ④ **허용 도메인** — secrets 가 들어간 `fill`·`type` 스텝은 동작 직전 현재 페이지 호스트 이름(포트 무시, 대소문자 무관)이 허용 도메인과 같거나 점 경계의 하위 도메인일 때만 실행(`login.a.com` ⊂ `a.com`, `evil-a.com` ⊄ `a.com`), 아니면 스텝 `error`(`secret input blocked: page host "…" is not an allowed domain (…)`). 목록 없이 `--cloud` 면 어떤 호스트도 허용하지 않는다(fail closed — 러너가 항상 목록을 넘긴다). `--allowed-domains` 만 주면 ④ 만 켠다. **`--restrict-secrets`(API `restrictSecrets: true`)는 ③ 만 켠다** — 로컬 실행용(로컬 앱의 모든 실행이 ③ + ④ 를 켬, PLAN_euta-cloud 결정 "secrets 규칙 적용 범위" 2026-10-21). 엔진 MCP 서버는 `EUTA_RESTRICT_SECRETS=1` · `EUTA_ALLOWED_DOMAINS=a.com,b.com`(또는 `--restrict-secrets` · `--allowed-domains`)으로 같은 규칙을 `run_script`·`session_*`·`validate_script` 에 적용(기본 끔). ①③ 은 다른 검증 오류와 같이 브라우저 없이 실행 `error` + `validationIssues`(종료 코드 2). 브라우저 없이 같은 규칙을 검사하는 `cloudPrecheck` 는 아래 "사전 검사 API". 근거: [SPEC_클라우드-MCP 보안](SPEC_클라우드-MCP.md) · [ADR-024](ADR_024_엔진-클라우드-보완.md) |
 | 사전 검사 API | `cloudPrecheck(source, { vars?, env? }) → { issues: [{ kind, path, message }], secretNames }` — `@euta/core`(또는 가벼운 하위 경로 `@euta/core/precheck`). `kind` = `validation`(스키마·참조) · `os-input` · `secret-placement`. secrets 값 없이 이름마다 자리값으로 검증하고, `secretNames` 는 참조한 이름(정렬·중복 제거). `env` 기본값 `{}`(호출한 프로세스 환경변수를 쓰지 않음 — `${env.*}` 를 쓰는 스크립트는 값을 넘겨야 함). `${run.*}` 는 자리값 |
 | `record` `on-failure` | `video`·`trace` 에 `on-failure` — 실행 중에는 기록하고, 실행 상태가 `passed` 면 끝날 때 파일을 남기지 않는다(`failed`·`error` 면 남김). 상태를 먼저 판정한 뒤 저장하므로 지운 파일은 `artifact.saved` 이벤트·run.json·리포트 어디에도 나오지 않고, 버린 항목 이름을 담은 `log` 1줄(예: `trace and video discarded (record: on-failure, run passed)`)만 남는다. run.json `record` 에는 설정값이 그대로. 수 시간짜리 실행의 용량을 줄이기 위함 |
+| `record` 실행 옵션 `recordNetwork` | API `runScript(…, { recordNetwork })`·`openSession`, CLI `--record-network` / `--no-record-network`. 값을 주면 `har`·`trace` 를 그 값으로 덮는다(스크립트 `record` 보다 우선). 안 주면 스크립트 값, 없으면 `false`. 앱은 로컬 실행마다 넘긴다(기본 `false`), `--cloud` 는 `false`. run.json `record` 에는 적용 값 — [ADR-056](ADR_056_결과-기록-용량.md) |
+| `screenshots: failed-run` | 실행 중에는 `each-step` 처럼 찍고, 실행이 `passed` 면 끝날 때 단계 · 측정 스크린샷을 지운다(시각 비교 · 디자인 비교 파일은 남김). 지운 경로는 run.json `steps[].screenshot`·report.html 에서 빼고(`steps.jsonl`·`run.log` 는 추가만 하는 파일이라 저장 줄이 남고 뒤에 버림 줄이 옴 — 클라우드 러너가 따라 읽음) `log` 1줄(`step screenshots discarded (record.screenshots: failed-run, run passed)`) |
 | `record.dom` | 단계별 DOM 스냅샷을 결과 폴더 `dom/` 에 남긴다(기본 `true`, `--cloud` 기본 `on-failure`). 동작 단계는 동작 전·후, `expect`·`wait` 는 판정 시점. `<script>` 제거, password 입력란 값 미저장, secrets 마스킹. 스냅샷 실패는 경고만. `on-failure` 이고 실행이 `passed` 면 `dom/` 을 지우고 `log` 1줄(`DOM snapshots discarded (record.dom: on-failure, run passed)`) — trace·video 문장과 별개. 상세·점검 규칙: [SPEC_선택자-점검](SPEC_선택자-점검.md) · [ADR-030](ADR_030_선택자-점검-구현.md) |
 | `upload.files` | 상대 경로는 스크립트 파일 폴더 기준 |
 | `expectDownload` | `trigger` 는 하위 스텝 `N.1` 로 실행하고, 그 뒤 시작된 다운로드를 검증한다. `trigger` 가 없으면 아직 검증하지 않은 가장 오래된 다운로드를 기다린다. 모든 다운로드는 시작 즉시 `artifacts/` 에 저장. `type` = 확장자(`pdf` 는 파일 시그니처도 확인). `contains` = 문자열 또는 목록, PDF·텍스트 형식에서 추출한 텍스트(공백 정규화)에 포함. `csv.minRows` = **헤더 제외** 데이터 행 수. `zip` = 파일이 zip 이어야 하고(시그니처 `PK\x03\x04`, 빈 압축은 `PK\x05\x06` — 확장자 무관), 안의 **파일**(폴더 항목 제외) 중 `entries` 글롭(`*`·`?`, 압축 안 전체 경로에 대고 `*` 는 `/` 도 넘음 — `*.png` 는 하위 폴더 것도 셈, 대소문자 무시, 기본 `*` = 모든 파일)에 맞는 개수가 `min` 이상 · `max` 이하. `min`·`max` 둘 다 없으면 `min: 1`. 압축을 풀지 않고 목록만 읽는다. 메시지 예: `download.zip: expected {"entries":"*.png","min":5}, got {"count":3,"files":4}` · zip 이 아니면 `got "not a zip archive"`, 깨진 압축이면 `"corrupt zip archive: …"` |
@@ -165,7 +174,7 @@ target: { role: row, name: 홍길동, nth: 0 } # 여러 개 중 선택
 | `tap` | 터치 에뮬레이션 컨텍스트(`browser.hasTouch` 또는 터치 디바이스 프리셋)가 아니면 오류 |
 | `ai` | 스키마상 유효. 실행하면 "not supported in phase 1" 오류 |
 | secrets | `--secrets <파일>`(JSON 또는 .env) → 같은 이름의 환경변수 순으로 찾는다. `vars` 안에서는 `${secrets.*}` · `${vars.*}` 참조 금지. 3자 미만 값은 마스킹하지 않고 경고. secrets 로 채운 입력란은 이후 모든 스크린샷에서 가린다 |
-| 스크린샷 | `record.screenshots` 가 `each-step` 이면 스텝마다, `on-failure` 면 실패·오류 스텝만. 스텝 `screenshot: true/false` 가 우선 |
+| 스크린샷 | `record.screenshots` 가 `each-step` 이면 스텝마다, `on-failure` 면 실패·오류 스텝만, `failed-run` 이면 스텝마다 찍고 통과 실행은 지움. 스텝 `screenshot: true/false` 가 우선. 단계 · 측정 스크린샷은 WebP(`screenshots/<이름>.webp`, quality 75 — 인코더를 못 쓰는 환경이면 PNG + 경고), 시각 비교 · 디자인 비교는 PNG |
 | 스키마 | JSON Schema(draft-07)는 `@euta/core/schema.json`(= `packages/core/schema/euta-script.schema.json`) · `euta schema` |
 
 ## 단위 표기
@@ -183,8 +192,13 @@ target: { role: row, name: 홍길동, nth: 0 } # 여러 개 중 선택
 - optional 이 아닌 스텝이 실패·오류면 거기서 멈추고 나머지 스텝을 `skipped` 로 기록한다(그룹 안에서도 동일, 그룹 상태 = 하위 스텝 최악값).
 - 검증 오류(스키마·정의되지 않은 참조)는 브라우저를 띄우지 않고 실행 상태 `error` 로 기록한다(`run.json` 의 `validationIssues`).
 - CLI 종료 코드: `0` passed · `1` failed · `2` error(검증 오류·사용법 오류 포함).
+- **판정**(2026-11-30, 단계 18-1): 실행 상태와 별개로 실행이 끝난 뒤 판정(통과 · 실패 · 막힘 · 확인 못 함)을 계산해 실행 폴더 `verdict.json` 에 둔다. 실행 상태 · 종료 코드는 바뀌지 않는다 → [SPEC_스크립트-안정화](SPEC_스크립트-안정화.md)
 
 ## Change Log
+
+### 2026-12-17 — 결과 기록 용량: `record` 기본값 trace · har 끔, 실행 옵션 `recordNetwork`(스크립트보다 우선), `screenshots: failed-run`, `--cloud` 기본값 변경(video 끔 · dom on-failure · screenshots failed-run), 단계 스크린샷 WebP, 동영상 폭 720 이하 → ADR-056
+
+### 2026-12-01 — 스크립트 안정화 18-2: 대상 조건 `within` · `hasText` · `has` · 상태(`checked` · `selected` · `pressed` · `expanded`, role 과 함께만), `expect.state`, `group.role`(`setup` · `check`, 맨 위만), `branch` 단계. 기존 문법은 바꾸지 않음 → SPEC_스크립트-안정화
 
 ### 2026-10-26 — 단계 16 보완 구현 (ADR-037) — `manual` 은 상태 `skipped` + `manual: { instruction, reason? }` 표시(오류 없음, 도달 못 하면 `error` 있음), 리포트 "수동 확인 필요" 배지·개수·표. `enabled`·`disabled`(Playwright 활성 판정)·`attribute`(셋 다 없으면 속성 존재, 숫자·불리언은 문자열로 비교)·`style`(계산된 스타일, 비교 조건 1개 이상 필수, `hover`) 은 다른 DOM 조건처럼 `timeout` 까지 재시도. `expectDownload.zip`(시그니처 확인, 폴더 항목 제외, `entries` 기본 `*`, `min`·`max` 없으면 1개 이상). 실행 요약(`summary`) 형식은 바꾸지 않음
 

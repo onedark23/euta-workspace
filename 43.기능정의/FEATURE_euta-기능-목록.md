@@ -27,13 +27,14 @@ ref:
 | 스크립트 상세 › 이력 | 버전 목록(저장 · AI 수정 · 녹화 · 외부 변경) · 단계 문장 비교 · 되돌리기 · 편집 중 바깥 변경 알림 | ✓ | SPEC_스크립트-보기-편집 |
 | 스크립트 상세 › AI에게 수정 요청 | 스크립트 · 단계를 새 채팅으로 넘겨 수정, AI 저장 시 배너 | ✓ | SPEC_스크립트-보기-편집 |
 | Run | 스크립트 + 환경 선택 → 검증 → 실행(vars · env 덮어쓰기, headless, 브라우저) · 스위트 실행 · 취소 | ✓ | SPEC_프로젝트-관리 |
-| Live | 실행별 스텝 타임라인 · 스크린샷 · expect · 지표 · 콘솔/네트워크 실패. 앱 · 스위트 · AI · 외부 MCP 실행을 한 화면에 | ✓ | [ADR-012](../40.설계/ADR_012_앱-로컬-서버-라이브-스토어.md) |
+| Live | 실행별 스텝 타임라인 · 스크린샷 · expect · 지표 · 콘솔/네트워크 실패. 앱 · 스위트 · AI · 외부 AI(MCP) 실행을 한 화면에 | ✓ | [ADR-012](../40.설계/ADR_012_앱-로컬-서버-라이브-스토어.md) |
 | History | 프로젝트 실행 이력(환경 열 · 스위트 묶음) → 열기(타임라인 재생) · 리포트 | ✓ | SPEC_프로젝트-관리 |
 | AI | 프로젝트별 채팅(본인 Claude 구독, Agent SDK) — euta 도구로 엔진 조작, 실행 환경 선택, "말로 시키기", 로그인 상태(`claude auth`) | ✓ (가짜 에이전트 E2E). 실제 모델 호출 0회 | [ADR-015](../40.설계/ADR_015_앱-AI-채팅-Agent-SDK.md) |
 | AI › 고급: 터미널 | 사용자가 설치한 `claude` · `codex` 를 pty 로 그대로 실행, hook 활동 표시 | ✓ | [ADR-011](../40.설계/ADR_011_터미널-패널-AI-CLI-호스팅.md) |
 | 작업 로그 | 실행 · 스위트 · AI 대화 · 스크립트 · 설정 변경의 시간 역순 타임라인, 종류 · 행위자 필터 | ✓ | SPEC_프로젝트-관리 |
 | 프로젝트 설정 | 기본 정보 · 환경 여러 개(주소 · 변수 · secrets: vault 또는 외부 파일) · 기본 브라우저 · 스위트 · 삭제 | ✓ | SPEC_프로젝트-관리 · [ADR-016](../40.설계/ADR_016_프로젝트-저장소-구현.md) |
 | 앱 설정 | AI 기본 모델 · vault 상태 · 데이터 위치 · 업데이트(지금 버전 · 채널 · 받는 곳 · 마지막 확인 · [업데이트 확인]) | ✓ | SPEC_프로젝트-관리 · [SPEC_앱-배포-업데이트](../40.설계/SPEC_앱-배포-업데이트.md) |
+| 앱 설정 › 외부 AI 연결 (MCP) | 앱이 켜져 있는 동안 이 PC 의 Claude Code · Codex 가 앱 MCP(앱 AI 채팅과 같은 도구 + `list_projects` · `open_project`)를 씀. 클라이언트별 상태 · [연결] · [연결 해제] · [바꾸기] · [다시 확인], 공식 `claude mcp` · `codex mcp` 명령만 실행 | ✓ (개발 빌드 E2E · 실제 Claude Code 연결). 패키징본 미검증 | [SPEC_앱-MCP](../40.설계/SPEC_앱-MCP.md) · [ADR-054](../40.설계/ADR_054_앱-MCP-연결-구현.md) |
 | 앱 업데이트 | 시작 30초 뒤 · 6시간마다 확인, 받는 곳 = 연결한 클라우드(배포할 때) 또는 GitHub. 머리줄 알림 — Windows · Linux 는 뒤에서 받아 [다시 시작해서 업데이트](실행 중이면 먼저 물음), 서명 없는 맥은 [내려받기]. 클라우드 최소 버전 미만이면 클라우드 프로젝트만 "업데이트 필요" 잠금 | ✓ | SPEC_앱-배포-업데이트 · [ADR-042](../40.설계/ADR_042_앱-배포-업데이트-앱-구현.md) · [ADR-047](../40.설계/ADR_047_앱-업데이트-원본-선택.md) |
 | 패키징 · 릴리스 | 개인 테스트용 macOS `.app`(`pnpm package`). 배포판: 맥 arm64 · x64 dmg/zip · Windows NSIS · Linux AppImage — 태그 `app-v<버전>` push 로 GitHub Actions 가 빌드 · GitHub Releases 게시(첫 릴리스 `0.1.0-alpha.1`, 2026-11-09) | ✓ | [ADR-014](../40.설계/ADR_014_개인-테스트용-앱-패키징.md) · [ADR-048](../40.설계/ADR_048_앱-릴리스-자동화.md) |
 
@@ -70,9 +71,11 @@ ref:
 
 | 부류 | 도구 | 상태 |
 |---|---|---|
-| 실행형 | `validate_script` · `run_script` · `list_runs` · `get_run` · `get_screenshot` · `get_artifact` · `get_schema` | ✓ |
+| 실행형 | `validate_script` · `run_script` · `list_runs` · `get_run`(끝난 실행의 판정 포함, ADR-051) · `get_screenshot` · `get_artifact` · `get_schema` | ✓ |
 | 탐색형 | `session_open` · `session_step` · `session_snapshot` · `session_screenshot` · `session_export`(YAML 로 내보내기) · `session_close` | ✓ |
-| 앱 AI 채팅 전용 | `list_files` · `read_file` · `save_script` · `get_recording` · TC 문서 `get_tc_doc` · `get_tc` · `set_tc_conversion` · `get_tc_import` · `save_tc_extraction` | ✓ |
+| 앱 AI 채팅 · 앱 MCP | `list_files` · `read_file` · `save_script` · `get_recording` · TC 문서 `get_tc_doc` · `get_tc` · `set_tc_conversion` · `get_tc_import` · `save_tc_extraction` | ✓ |
+| 앱 MCP 전용 | `list_projects` · `open_project`(이 연결의 프로젝트 · 환경) — [SPEC_앱-MCP](../40.설계/SPEC_앱-MCP.md) | ✓ |
+| 클라우드 MCP | 프로젝트 · 스크립트 · 실행(판정 포함) · 예약(만들기/수정/삭제) · 환경 이름/변수 수정 등 18개 — [SPEC_클라우드-MCP](../40.설계/SPEC_클라우드-MCP.md) | ✓ (dev 배포 전) |
 
 ## Claude Code 플러그인 (euta-claude-plugin)
 
@@ -94,6 +97,8 @@ ref:
 - 아키텍처: [ARCH_end-user-테스트툴](../40.설계/ARCH_end-user-테스트툴.md)
 
 ## Change Log
+
+### 2026-12-15 — 앱 MCP(설정 › 외부 AI 연결) · `get_run` 판정 · 클라우드 MCP C11 반영 (단계 19, ADR-054 · 055)
 
 ### 2026-11-23 — TC 문서: 보이는 TC 모두 체크 · 이 TC 다시 변환 · 자동 변환 채팅 나누기(ADR-050) 반영
 
